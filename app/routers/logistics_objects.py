@@ -6,7 +6,7 @@ from datetime import datetime
 
 from devtools import debug
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
-from rdflib import RDF
+from rdflib import RDF, Graph, URIRef
 
 from app.dependencies.datetime import parse_datetime_param
 from app.dependencies.graph import parse_graph_as
@@ -14,7 +14,7 @@ from app.models.logistics_object import LogisticsObject
 from app.models.organization import Organization
 from app.models.piece import Piece
 from app.models.shipment import Shipment
-from app.namespaces._CARGO import CARGO
+from app.namespaces import CARGO
 
 router = APIRouter()
 
@@ -125,6 +125,9 @@ async def receive_logistics_object(
     # _doc_body: LogisticsObject = Body(...),
     logistics_object: LogisticsObject = Depends(parse_graph_as(LogisticsObject)),
 ):
+    if logistics_object.graph is None:
+        raise ValueError("LogisticsObject graph is None")
+
     debug(logistics_object.graph.serialize())
 
     subject = next(logistics_object.graph.subjects())
@@ -171,7 +174,18 @@ async def get_logistics_object(
     debug(at)
 
     if logistics_object_id == "_data-holder":
-        g = Organization(name="ACME Corporation").to_graph()
+        url = "/".join(
+            [
+                str(request.base_url).rstrip("/"),
+                "logistics-objects",
+                "_data-holder",
+            ]
+        )
+        g = Organization(
+            subject=URIRef(url),
+            graph=Graph(),
+            name="ACME Corporation",
+        ).to_graph()
         g = g.skolemize(
             authority=str(request.base_url),
             basepath="logistics-objects/",

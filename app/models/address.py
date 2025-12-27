@@ -4,7 +4,7 @@ from rdflib import Graph
 from rdflib.graph import _SubjectType
 
 from app.models.code_list_element import CodeListElement
-from app.models.common import Graphable
+from app.models.internal.graphable import Graphable
 
 
 class Address(Graphable):

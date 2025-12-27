@@ -7,6 +7,7 @@ import pyld
 from fastapi import APIRouter, Header, Request, Response
 from pydantic import AnyUrl
 from rdflib import URIRef
+from rdflib.namespace import split_uri
 from rdflib.util import FORMAT_MIMETYPE_MAP
 
 from app.models.server_information import ServerInformation
@@ -124,15 +125,29 @@ async def get_server_information(
 
     g = server_information.to_graph()
     serialized = g.serialize(format="json-ld")
-    FRAME = {
+
+    frame = {
         "@context": {
             "@vocab": str(API._NS),
+            split_uri(API.hasSupportedApiVersion)[1]: {
+                "@container": "@set",
+            },
         },
         "@type": str(API.ServerInformation),
         "@embed": "@always",
     }
-    framed = pyld.jsonld.frame(orjson.loads(serialized), FRAME)
-    compacted = pyld.jsonld.compact(framed, FRAME)
+    framed = pyld.jsonld.frame(orjson.loads(serialized), frame)
+
+    context = {
+        "@vocab": str(API._NS),
+    }
+    compacted = pyld.jsonld.compact(
+        framed,
+        context,
+        options={
+            "compactArray": False,
+        },
+    )
 
     return Response(
         headers={

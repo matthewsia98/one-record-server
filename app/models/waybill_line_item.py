@@ -3,7 +3,7 @@ from typing import Optional, Self, Set, override
 from rdflib import Graph
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
+from app.models.internal.graphable import Graphable
 from app.models.line_item_package import LineItemPackage
 
 

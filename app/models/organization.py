@@ -2,15 +2,21 @@ from __future__ import annotations
 
 from typing import Optional, Self, override
 
-from rdflib import RDF, BNode, Graph, Literal
+from rdflib import RDF, BNode, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
-from app.namespaces._CARGO import CARGO
+from app.models.internal.graphable import Graphable
+from app.models.logistics_agent import LogisticsAgent
+from app.namespaces import CARGO
 
 
-class Organization(Graphable):
+class Organization(LogisticsAgent):
     name: str
+
+    @override
+    @classmethod
+    def rdf_type(self) -> URIRef:
+        return CARGO.Organization
 
     @override
     @classmethod
@@ -21,9 +27,14 @@ class Organization(Graphable):
     def to_graph(self) -> Graph:
         g = Graph()
 
-        subject = BNode("_data-holder")
-        g.add((subject, RDF.type, CARGO.Organization))
-        g.add((subject, RDF.type, CARGO.LogisticsObject))
+        subject = self.subject or BNode()
+
+        for cls in self.__class__.mro():
+            if cls is Graphable:
+                continue
+            if issubclass(cls, Graphable):
+                g.add((subject, RDF.type, cls.rdf_type()))
+
         g.add((subject, CARGO.name, Literal(self.name)))
 
         return g

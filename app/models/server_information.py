@@ -9,9 +9,8 @@ from pyld import jsonld
 from rdflib import RDF, XSD, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
-from app.namespaces._API import API
-from app.namespaces._CARGO import CARGO
+from app.models.internal.graphable import Graphable
+from app.namespaces import API, CARGO
 
 
 class ServerInformation(Graphable):
@@ -23,6 +22,11 @@ class ServerInformation(Graphable):
     has_supported_language: Set[str] = Field(default_factory=set)
     has_supported_ontology: Set[URIRef] = Field(default_factory=set)
     # has_supported_ontology_version: Set[URIRef] = Field(default_factory=set)
+
+    @override
+    @classmethod
+    def rdf_type(cls) -> URIRef:
+        return API.ServerInformation
 
     @override
     def to_graph(self) -> Graph:
@@ -41,7 +45,7 @@ class ServerInformation(Graphable):
                 API.hasServerEndpoint,
                 Literal(
                     str(self.has_server_endpoint),
-                    # datatype=XSD.anyURI,
+                    datatype=XSD.anyURI,
                 ),
             )
         )
@@ -89,7 +93,7 @@ class ServerInformation(Graphable):
                     API.hasSupportedOntology,
                     Literal(
                         ontology,
-                        # datatype=XSD.anyURI,
+                        datatype=XSD.anyURI,
                     ),
                 )
             )

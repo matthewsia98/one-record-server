@@ -2,15 +2,21 @@ from __future__ import annotations
 
 from typing import Optional, Self, override
 
-from rdflib import Graph
+from rdflib import Graph, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
+from app.models.internal.graphable import Graphable
+from app.namespaces import CARGO
 
 
 class LogisticsObject(Graphable):
-    subject: _SubjectType
-    graph: Graph
+    subject: Optional[_SubjectType] = None
+    graph: Optional[Graph] = None
+
+    @override
+    @classmethod
+    def rdf_type(cls) -> URIRef:
+        return CARGO.LogisticsObject
 
     @override
     @classmethod
@@ -25,4 +31,4 @@ class LogisticsObject(Graphable):
 
     @override
     def to_graph(self) -> Graph:
-        return self.graph
+        raise NotImplementedError()

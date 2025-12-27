@@ -4,7 +4,7 @@ from rdflib import Graph
 from rdflib.graph import _SubjectType
 
 from app.models.activity_sequence import ActivitySequence
-from app.models.common import Graphable
+from app.models.internal.graphable import Graphable
 
 
 class Booking(Graphable):

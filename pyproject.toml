@@ -42,6 +42,11 @@ extend-select = [
 # Ignore `E741` (ambiguous variable name) in all files under `app/namespaces/code_lists/`.
 "app/namespaces/code_lists/*.py" = ["E741"]
 
+[tool.mypy]
+plugins = [
+    "pydantic.mypy",
+]
+
 [[tool.mypy.overrides]]
 module = [
     "pyld.*",

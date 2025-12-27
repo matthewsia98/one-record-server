@@ -6,9 +6,9 @@ from pydantic import BaseModel, Field
 from rdflib import RDF, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
+from app.models.internal.graphable import Graphable
 from app.models.logistics_object import LogisticsObject
-from app.namespaces._API import API
+from app.namespaces import API
 
 
 class NotificationMessage(BaseModel):
@@ -23,6 +23,11 @@ class Notification(Graphable):
     has_logistics_object: Optional[URIRef] = None
     triggered_by: Optional[URIRef] = None
     changed_properties: Set[URIRef] = Field(default_factory=set)
+
+    @override
+    @classmethod
+    def rdf_type(cls) -> URIRef:
+        return API.Notification
 
     @override
     @classmethod

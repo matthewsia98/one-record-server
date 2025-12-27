@@ -1,17 +1,24 @@
 from datetime import datetime
 from typing import Annotated, Optional, Self, override
 
-from pydantic import PlainValidator
 from rdflib import Graph, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
-from app.validators.movement_time_type_validator import MovementTimeTypeValidator
+from app.models.internal.graphable import Graphable
+from app.namespaces import CARGO
+from app.validators.uri_validator import OneOfValidator
 
 
 class MovementTime(Graphable):
     movement_time_type: Annotated[
-        URIRef, PlainValidator(MovementTimeTypeValidator.validate)
+        URIRef,
+        OneOfValidator(
+            [
+                CARGO.ACTUAL,
+                CARGO.ESTIMATED,
+                CARGO.SCHEDULED,
+            ]
+        ),
     ]
     movement_timestamp: datetime
 

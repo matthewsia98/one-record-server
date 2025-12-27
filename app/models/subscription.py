@@ -3,26 +3,38 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Optional, Self, override
 
-from pydantic import PlainValidator, SerializationInfo, model_serializer
+from pydantic import SerializationInfo, model_serializer
 from rdflib import RDF, XSD, BNode, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
-from app.namespaces._API import API
-from app.namespaces._CARGO import CARGO
-from app.validators.topic_type_validator import TopicTypeValidator
+from app.models.internal.graphable import Graphable
+from app.namespaces import API, CARGO
+from app.validators.uri_validator import OneOfValidator
 
 
 class Subscription(Graphable):
     # id: URIRef
     subscriber: URIRef
-    topic_type: Annotated[URIRef, PlainValidator(TopicTypeValidator.validate)]
+    topic_type: Annotated[
+        URIRef,
+        OneOfValidator(
+            [
+                API.LOGISTICS_OBJECT_TYPE,
+                API.LOGISTICS_OBJECT_IDENTIFIER,
+            ]
+        ),
+    ]
     topic: str
     description: Optional[str] = None
     expires_at: Optional[datetime] = None
     send_lo_body: Optional[bool] = None
     include_subscription_event_type: Optional[str] = None
     notify_request_status_change: Optional[bool] = None
+
+    @override
+    @classmethod
+    def rdf_type(cls) -> URIRef:
+        return API.Subscription
 
     @override
     @classmethod

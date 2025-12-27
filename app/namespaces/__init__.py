@@ -3,7 +3,7 @@ from app.namespaces._CARGO import CARGO
 from app.namespaces._CODELISTS import CODELISTS
 
 __all__ = [
-    API.__name__,
-    CARGO.__name__,
-    CODELISTS.__name__,
+    "API",
+    "CARGO",
+    "CODELISTS",
 ]

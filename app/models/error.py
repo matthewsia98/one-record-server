@@ -6,8 +6,8 @@ from pydantic import Field
 from rdflib import RDF, XSD, BNode, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
-from app.models.common import Graphable
-from app.namespaces._API import API
+from app.models.internal.graphable import Graphable
+from app.namespaces import API
 
 
 class ErrorDetail(Graphable):
@@ -16,6 +16,11 @@ class ErrorDetail(Graphable):
     message: Optional[str] = None
     property: Optional[URIRef] = None
     resource: Optional[URIRef] = None
+
+    @override
+    @classmethod
+    def rdf_type(cls) -> URIRef:
+        return API.ErrorDetail
 
     @override
     def to_graph(self) -> Graph:
@@ -37,6 +42,11 @@ class Error(Graphable):
     # subject: _SubjectType
     title: str
     error_detail: Set[ErrorDetail] = Field(default_factory=set)
+
+    @override
+    @classmethod
+    def rdf_type(cls) -> URIRef:
+        return API.Error
 
     @override
     def to_graph(self) -> Graph:

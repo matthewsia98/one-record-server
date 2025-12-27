@@ -1,15 +1,9 @@
 import rdflib.util
-from fastapi import (
-    APIRouter,
-    Depends,
-    Header,
-    Response,
-)
+from fastapi import APIRouter, Depends, Header, Response
 from rdflib import Graph
 
 from app.dependencies.graph import parse_graph
-from app.namespaces._API import API
-from app.namespaces._CARGO import CARGO
+from app.namespaces import API, CARGO
 
 router = APIRouter()
 

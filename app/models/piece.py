@@ -6,7 +6,7 @@ from rdflib.graph import _SubjectType
 
 from app.models.physical_logistics_object import PhysicalLogisticsObject
 from app.models.value import Value
-from app.namespaces._CARGO import CARGO
+from app.namespaces import CARGO
 
 
 class Piece(PhysicalLogisticsObject):

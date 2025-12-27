@@ -10,7 +10,7 @@ from devtools import debug, pprint
 from fastapi import Depends, Header, HTTPException, Request, status
 from rdflib import Graph
 
-from app.models.common import Graphable
+from app.models.internal.graphable import Graphable
 from app.utils.rdf import get_format_from_mime_type
 
 

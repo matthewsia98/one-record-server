@@ -8,7 +8,7 @@ from app.models.logistics_object import LogisticsObject
 from app.models.party import Party
 from app.models.piece import Piece
 from app.models.value import Value
-from app.namespaces._CARGO import CARGO
+from app.namespaces import CARGO
 
 
 class Shipment(LogisticsObject):
