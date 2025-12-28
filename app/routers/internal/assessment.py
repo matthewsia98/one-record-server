@@ -16,8 +16,8 @@ router = APIRouter()
 @router.post(
     "/internal/assessment",
     tags=["internal"],
-    status_code=status.HTTP_201_CREATED,
-    response_class=Response,
+    # status_code=status.HTTP_201_CREATED,
+    # response_class=Response,
 )
 async def create_assessment(
     assessment: Assessment,
@@ -45,8 +45,9 @@ async def create_assessment(
             media_type="application/ld+json",
         )
     else:
-        g = assessment.to_graph()
+        g = assessment.to_logistics_event_graph()
         serialized = g.serialize(format="json-ld")
+        # debug(serialized)
         FRAME = {
             "@context": {
                 "cargo": str(CARGO._NS),
@@ -55,9 +56,10 @@ async def create_assessment(
             "@embed": "@always",
         }
         framed = pyld.jsonld.frame(orjson.loads(serialized), FRAME)
+        # debug(framed)
         compacted = pyld.jsonld.compact(framed, FRAME)
 
-        debug(compacted)
+        # debug(compacted)
 
         try:
             url = "/".join(

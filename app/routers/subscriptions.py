@@ -2,10 +2,15 @@
 https://iata-cargo.github.io/ONE-Record/stable/API-Security/subscriptions/
 """
 
+import orjson
+import pyld
+from devtools import debug
 from fastapi import APIRouter, Header, Query, Request, Response
 from rdflib import URIRef
 
 from app.models.subscription import Subscription
+from app.namespaces import API
+from app.utils.rdf import get_mime_type_from_accept_header
 
 router = APIRouter()
 
@@ -145,23 +150,7 @@ async def get_subscription_info(
         },
     ),
 ):
-    # response_type, _, version = accept.partition(";")
-    # response_type = response_type.strip()
-    # version = version.strip()
-
-    # serialization_format = None
-    # for short, long in rdflib.util.FORMAT_MIMETYPE_MAP.items():
-    #     if long[0] == response_type:
-    #         serialization_format = short
-    #         break
-    # if serialization_format is None:
-    #     return Response(
-    #         content="Unsupported Accept header",
-    #         status_code=status.HTTP_400_BAD_REQUEST,
-    #     )
-
-    serialization_format = "json-ld"
-    response_type = "application/ld+json"
+    mime_type = get_mime_type_from_accept_header(accept)
 
     subscriber = "/".join(
         [
@@ -171,25 +160,33 @@ async def get_subscription_info(
     )
 
     subscription = Subscription(
-        # id=URIRef(
-        #     "https://1r.example.com/subscriptions/5f1a4869-e324-45b1-9ab0-60271ba54185"
-        # ),
-        # subscriber=URIRef(
-        #     "https://1r.example.com/logistics-objects/957e2622-9d31-493b-8b8f-3c805064dbda"
-        # ),
         subscriber=URIRef(subscriber),
         topic_type=URIRef(topic_type),
         topic=topic,
     )
 
+    g = subscription.to_graph()
+    serialized = g.serialize(format=mime_type)
+
+    debug(g.namespaces())
+
+    frame = {
+        "@type": str(API.Subscription),
+        "@embed": "@always",
+    }
+    framed = pyld.jsonld.frame(orjson.loads(serialized), frame)
+
+    context = {
+        "api": str(API._NS),
+    }
+    compacted = pyld.jsonld.compact(framed, context)
+
+    content = orjson.dumps(compacted)
+
     return Response(
         headers={
-            "Content-Type": response_type,
+            "Content-Type": mime_type,
             "Content-Language": "en-US",
         },
-        content=subscription.model_dump(
-            context={
-                "format": serialization_format,
-            }
-        ),
+        content=content,
     )

@@ -11,7 +11,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from rdflib import Graph
 
 from app.models.internal.graphable import Graphable
-from app.utils.rdf import get_format_from_mime_type
+from app.utils.rdf import get_mime_type_from_accept_header
 
 
 async def parse_graph(
@@ -27,7 +27,7 @@ async def parse_graph(
             detail="Content-Type header is missing",
         )
 
-    format = get_format_from_mime_type(content_type)
+    format = get_mime_type_from_accept_header(content_type)
     debug(format)
 
     body = await request.body()

@@ -4,14 +4,15 @@ https://iata-cargo.github.io/ONE-Record/stable/API-Security/server-information/
 
 import orjson
 import pyld
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, Header, Request, Response, status
 from pydantic import AnyUrl
 from rdflib import URIRef
-from rdflib.namespace import split_uri
-from rdflib.util import FORMAT_MIMETYPE_MAP
 
+from app.models.error import Error
+from app.models.organization import Organization
 from app.models.server_information import ServerInformation
-from app.namespaces import API
+from app.namespaces import API, CARGO
+from app.utils.rdf import SUPPORTED_MIMETYPES, get_mime_type_from_accept_header
 
 router = APIRouter()
 
@@ -83,76 +84,88 @@ async def get_server_information(
         },
     ),
 ):
-    # response_type, _, version = accept.partition(";")
-    # response_type = response_type.strip()
-    # version = version.strip()
+    mime_type = get_mime_type_from_accept_header(accept)
 
-    # serialization_format = None
-    # for short, long in rdflib.util.FORMAT_MIMETYPE_MAP.items():
-    #     if long[0] == response_type:
-    #         serialization_format = short
-    #         break
-    # if serialization_format is None:
-    #     return Response(
-    #         content="Unsupported Accept header",
-    #         status_code=status.HTTP_400_BAD_REQUEST,
-    #     )
+    if mime_type not in SUPPORTED_MIMETYPES:
+        error = Error(title="Unsupported content type")
 
-    # serialization_format = "json-ld"
-    # response_type = "application/ld+json"
+        g = error.to_graph()
+        serialized = g.serialize(format="application/ld+json")
+
+        frame = {
+            "@type": str(API.Error),
+        }
+        framed = pyld.jsonld.frame(orjson.loads(serialized), frame)
+
+        context = {
+            "@context": {
+                "api": str(API._NS),
+            }
+        }
+        compacted = pyld.jsonld.compact(framed, context)
+
+        content = orjson.dumps(compacted)
+
+        return Response(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            content=content,
+            media_type="application/ld+json",
+        )
 
     base_url = str(request.base_url)
     server_endpoint = AnyUrl(base_url)
-    data_holder = URIRef(f"{base_url}/logistics-objects/_data-holder")
 
     server_information = ServerInformation(
-        has_data_holder=data_holder,
+        has_data_holder=Organization(
+            subject=URIRef(f"{base_url}/logistics-objects/_data-holder"),
+            name="ACME Corporation",
+        ),
         has_server_endpoint=server_endpoint,
-        has_supported_api_version={
+        has_supported_api_version=[
             "2.2.0",
-        },
-        has_supported_content_type={
-            mt for mts in FORMAT_MIMETYPE_MAP.values() for mt in mts
-        },
-        has_supported_language={
+        ],
+        has_supported_content_type=SUPPORTED_MIMETYPES,
+        has_supported_language=[
             "en-US",
-        },
-        has_supported_ontology={
-            URIRef("https://onerecord.iata.org/ns/cargo/3.2.0"),
-            URIRef("https://onerecord.iata.org/ns/api/2.2.0"),
-        },
+        ],
+        has_supported_ontology=[
+            URIRef(str(CARGO._NS)),
+            URIRef(str(API._NS)),
+        ],
     )
 
     g = server_information.to_graph()
-    serialized = g.serialize(format="json-ld")
+    serialized = g.serialize(format=mime_type)
+
+    if mime_type != "application/ld+json":
+        return Response(
+            headers={
+                "Content-Type": mime_type,
+                "Content-Language": "en-US",
+            },
+            content=serialized,
+        )
 
     frame = {
-        "@context": {
-            "@vocab": str(API._NS),
-            split_uri(API.hasSupportedApiVersion)[1]: {
-                "@container": "@set",
-            },
-        },
         "@type": str(API.ServerInformation),
-        "@embed": "@always",
     }
     framed = pyld.jsonld.frame(orjson.loads(serialized), frame)
 
     context = {
-        "@vocab": str(API._NS),
+        "api": str(API._NS),
+        "cargo": str(CARGO._NS),
     }
     compacted = pyld.jsonld.compact(
         framed,
         context,
-        options={
-            "compactArray": False,
-        },
     )
+
+    content = orjson.dumps(compacted)
 
     return Response(
         headers={
             "Content-Type": "application/ld+json",
             "Content-Language": "en-US",
         },
-        content=orjson.dumps(compacted),
+        content=content,
     )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional, Self, Set, override
+from typing import List, Optional, Self, override
 
 import orjson
 import rdflib
@@ -10,17 +10,18 @@ from rdflib import RDF, XSD, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
 from app.models.internal.graphable import Graphable
+from app.models.organization import Organization
 from app.namespaces import API, CARGO
 
 
 class ServerInformation(Graphable):
-    has_data_holder: URIRef
+    has_data_holder: Organization
     has_server_endpoint: AnyUrl
-    has_supported_api_version: Set[str] = Field(default_factory=set)
-    has_supported_content_type: Set[str] = Field(default_factory=set)
+    has_supported_api_version: List[str] = Field(default_factory=list)
+    has_supported_content_type: List[str] = Field(default_factory=list)
     # has_supported_encoding: Set[str] = Field(default_factory=set)
-    has_supported_language: Set[str] = Field(default_factory=set)
-    has_supported_ontology: Set[URIRef] = Field(default_factory=set)
+    has_supported_language: List[str] = Field(default_factory=list)
+    has_supported_ontology: List[URIRef] = Field(default_factory=list)
     # has_supported_ontology_version: Set[URIRef] = Field(default_factory=set)
 
     @override
@@ -35,8 +36,9 @@ class ServerInformation(Graphable):
         subject = URIRef(str(self.has_server_endpoint))
         g.add((subject, rdflib.RDF.type, API.ServerInformation))
 
-        data_holder = self.has_data_holder
-        g.add((subject, API.hasDataHolder, data_holder))
+        data_holder_graph = self.has_data_holder.to_graph()
+        g += data_holder_graph
+        g.add((subject, API.hasDataHolder, self.has_data_holder.subject))
         # g.add((data_holder, rdflib.RDF.type, CARGO.Company))
 
         g.add(

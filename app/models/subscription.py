@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Optional, Self, override
 
-from pydantic import SerializationInfo, model_serializer
 from rdflib import RDF, XSD, BNode, Graph, Literal, URIRef
 from rdflib.graph import _SubjectType
 
@@ -65,21 +64,3 @@ class Subscription(Graphable):
         g.add((node, API.hasTopic, Literal(self.topic, datatype=XSD.anyURI)))
 
         return g
-
-    @model_serializer(mode="plain")
-    def serialize_model(self, info: SerializationInfo):
-        if info.context is not None:
-            format = info.context.get("format", "json-ld")
-        else:
-            format = "json-ld"
-        # content_type = rdflib.util.FORMAT_MIMETYPE_MAP.get(format)[0]
-
-        g = self.to_graph()
-
-        return g.serialize(
-            format=format,
-            context={
-                "cargo": CARGO._NS,
-                "api": API._NS,
-            },
-        )

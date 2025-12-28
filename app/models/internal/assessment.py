@@ -1,16 +1,18 @@
-from datetime import datetime, timezone
-from typing import ClassVar, List, Optional, Self, override
+from datetime import datetime
+from typing import ClassVar, List
 
-from pydantic import Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 from rdflib import RDF, XSD, BNode, Graph, Literal, URIRef
-from rdflib.graph import _SubjectType
 
+from app.models.code_list_element import CodeListElement
 from app.models.error import Error
-from app.models.internal.graphable import Graphable
+from app.models.logistics_event import LogisticsEvent
+from app.models.logistics_object import LogisticsObject
+from app.models.organization import Organization
 from app.namespaces import API, CARGO
 
 
-class Assessment(Graphable):
+class Assessment(BaseModel):
     STATUS_DICT: ClassVar = {
         "ASC": "Assessment Completion",
         "RFI": "Request for information",
@@ -20,6 +22,7 @@ class Assessment(Graphable):
 
     target: str
     status: str
+    date_assessed: datetime
     errors: List[str] = Field(default_factory=list)
 
     @field_validator("status")
@@ -30,64 +33,23 @@ class Assessment(Graphable):
             )
         return v
 
-    @override
-    @classmethod
-    def rdf_type(cls) -> URIRef:
-        return CARGO.LogisticsEvent
-
-    @override
-    @classmethod
-    def from_graph(cls, graph: Graph, subject: Optional[_SubjectType] = None) -> Self:
-        raise NotImplementedError()
-
     def to_logistics_event_graph(self) -> Graph:
-        g = Graph()
-
-        node = BNode()
-
-        g.add((node, RDF.type, CARGO.LogisticsEvent))
-
-        g.add(
-            (
-                node,
-                CARGO.creationDate,
-                Literal(
-                    datetime.now(tz=timezone.utc),
-                    datatype=XSD.dateTime,
-                ),
-            )
+        e = LogisticsEvent(
+            event_for=LogisticsObject(subject=URIRef(self.target)),
+            event_date=self.date_assessed,
+            event_code=CodeListElement(
+                code=self.status,
+                code_list_name=Assessment.STATUS_DICT[self.status],
+            ),
+            event_name=Assessment.STATUS_DICT[self.status],
+            event_time_type=CARGO.ACTUAL,
+            recording_organization=Organization(
+                name="ACME Corporation",
+            ),
+            partial_event_indicator=False,
         )
 
-        g.add(
-            (
-                node,
-                CARGO.eventDate,
-                Literal(
-                    datetime.now(tz=timezone.utc),
-                    datatype=XSD.dateTime,
-                ),
-            )
-        )
-
-        event_code = BNode()
-        g.add((node, CARGO.eventCode, event_code))
-        g.add((event_code, RDF.type, CARGO.CodeListElement))
-        g.add((event_code, CARGO.code, Literal(self.status)))
-        g.add(
-            (
-                event_code,
-                CARGO.codeListName,
-                Literal(Assessment.STATUS_DICT[self.status]),
-            )
-        )
-
-        g.add((node, CARGO.eventName, Literal(Assessment.STATUS_DICT[self.status])))
-
-        event_time_type = URIRef(CARGO.ACTUAL)
-        g.add((node, CARGO.eventTimeType, event_time_type))
-        g.add((event_time_type, RDF.type, CARGO.EventTimeType))
-
-        g.add((node, CARGO.partialEventIndicator, Literal(False, datatype=XSD.boolean)))
+        g = e.to_graph()
 
         return g
 
@@ -109,7 +71,3 @@ class Assessment(Graphable):
         g.add((node, API.hasRevision, Literal(1, datatype=XSD.positiveInteger)))
 
         return g
-
-    @override
-    def to_graph(self) -> Graph:
-        return self.to_logistics_event_graph()
