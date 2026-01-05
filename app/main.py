@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import pyld.jsonld
 from fastapi import (
     FastAPI,
 )
@@ -8,14 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.dependencies.http_client import HttpClient
 from app.internal import assessment, testing
 from app.routers import (
+    auth,
     logistics_events,
     logistics_objects,
     notifications,
     server_information,
     subscriptions,
 )
-import pyld.jsonld
-
 
 pyld.jsonld.set_document_loader(pyld.jsonld.dummy_document_loader())
 
@@ -29,7 +29,9 @@ async def lifespan(app: FastAPI):
     await http_client.stop()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    lifespan=lifespan,
+)
 
 app.state.http_client = http_client
 
@@ -44,6 +46,7 @@ app.add_middleware(
 )
 
 
+app.include_router(auth.router)
 app.include_router(server_information.router)
 app.include_router(subscriptions.router)
 app.include_router(notifications.router)
