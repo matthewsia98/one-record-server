@@ -2,11 +2,9 @@
 https://iata-cargo.github.io/ONE-Record/stable/API-Security/server-information/
 """
 
-import json
-
 from fastapi import APIRouter, Depends, Header, Response
 
-from app.dependencies.auth import oauth2_scheme, validate_and_decode_token
+from app.dependencies.auth import oauth2_scheme, validate_and_decode_token, verify_roles
 from app.models.common import IRI
 from app.models.server_information import ServerInformation
 
@@ -79,8 +77,8 @@ async def get_server_information(
         },
     ),
     decoded_token: dict = Depends(validate_and_decode_token),
+    roles: list = Depends(verify_roles({"Read.All"})),
 ):
-    print(json.dumps(decoded_token, indent=4))
     # response_type, _, version = accept.partition(";")
     # response_type = response_type.strip()
     # version = version.strip()

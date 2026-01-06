@@ -1,13 +1,17 @@
-from typing import Optional
+import time
+from typing import Optional, Set, cast
 
 import jwt
 import requests
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.openapi.models import OAuthFlowClientCredentials
 from fastapi.openapi.models import OAuthFlows as OAuthFlowsModel
 from fastapi.security import OAuth2
 from fastapi.security.utils import get_authorization_scheme_param
 from jwt.algorithms import RSAAlgorithm
+
+from app.settings import settings
 
 
 class OAuth2ClientCredentials(OAuth2):
@@ -46,66 +50,102 @@ class OAuth2ClientCredentials(OAuth2):
         return token
 
 
+class JWKSProvider:
+    def __init__(self, jwks_url: str):
+        self.jwks_url = jwks_url
+        self.last_fetch = 0
+        self.keys: dict[str, RSAPublicKey] = dict()
+
+    def refresh(self):
+        response = requests.get(self.jwks_url)
+        response.raise_for_status()
+
+        jwks = response.json().get("keys", [])
+        self.keys = {
+            key["kid"]: cast(RSAPublicKey, RSAAlgorithm.from_jwk(key)) for key in jwks
+        }
+
+        self.last_fetch = time.monotonic()
+
+    def get_key(self, kid: str) -> RSAPublicKey:
+        if not self.keys or (time.monotonic() - self.last_fetch) > 3600:
+            self.refresh()
+
+        key = self.keys.get(kid)
+        if not key:
+            self.refresh()
+            key = self.keys.get(kid)
+
+        if not key:
+            raise Exception("Public key not found for this kid")
+
+        return key
+
+
 oauth2_scheme = OAuth2ClientCredentials(
     tokenUrl="/token",
+)
+jwks_provider = JWKSProvider(
+    f"https://login.microsoftonline.com/{settings.azure_ad.tenant_id}/discovery/v2.0/keys",
 )
 
 
 async def validate_and_decode_token(
     access_token: str = Depends(oauth2_scheme),
-) -> Optional[dict]:
+) -> dict:
     """
     Validates a JWT issued by Azure AD using the JWKS keys.
     """
-    tenant_id = "2008ffa9-c9b2-4d97-9ad9-4ace25386be7"  # Use your actual tenant ID
-    # app_id = "3c594127-2170-4adc-90d6-dfa81192a8ae"
+    try:
+        unverified_header = jwt.get_unverified_header(access_token)
+        if not unverified_header:
+            raise Exception("JWT header not found")
+        kid = unverified_header.get("kid")
+        if not kid:
+            raise Exception("JWT kid not found")
 
-    # try:
-    # 1. Fetch public keys from Azure AD
-    jwks_url = f"https://login.microsoftonline.com/{tenant_id}/discovery/v2.0/keys"
-    response = requests.get(jwks_url)
-    response.raise_for_status()
-    keys = response.json().get("keys", [])
+        public_key = jwks_provider.get_key(kid)
 
-    # 2. Extract header from JWT to get the 'kid'
-    unverified_header = jwt.get_unverified_header(access_token)
-    if not unverified_header:
-        raise Exception("JWT header not found")
-    kid = unverified_header.get("kid")
-    if not kid:
-        raise Exception("JWT kid not found")
+        decoded_token = jwt.decode(
+            access_token,
+            public_key,
+            algorithms=[unverified_header.get("alg", "RS256")],
+            audience=settings.azure_ad.application_id,
+            issuer=f"https://sts.windows.net/{settings.azure_ad.tenant_id}/",
+        )
 
-    # 3. Find the matching public key
-    public_key = None
-    for key in keys:
-        if key["kid"] == kid:
-            public_key = RSAAlgorithm.from_jwk(key)
-            break
-    if not public_key:
-        raise Exception("Public key not found for this kid")
+        return decoded_token
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except jwt.InvalidTokenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid token: {e}",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Token validation error: {e}",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
-    print(access_token)
-    # 4. Decode and verify the JWT
-    decoded_token = jwt.decode(
-        access_token,
-        public_key,
-        algorithms=[unverified_header.get("alg", "RS256")],
-        audience="api://1623c5cc-6fcf-438e-b683-5c17e8508678",
-        issuer=f"https://sts.windows.net/{tenant_id}/",
-    )
 
-    # Optional: check scopes (if you want)
-    # if "scp" not in decoded_token or "api://<app_id>/.default" not in decoded_token["scp"].split():
-    #     raise Exception("Required scope not found")
+def verify_roles(required_roles: Set[str]):
+    async def _verify_roles(
+        decoded_token: dict = Depends(validate_and_decode_token),
+    ):
+        token_roles = set(decoded_token.get("roles", []))
+        missing_roles = required_roles - token_roles
 
-    return decoded_token
+        if missing_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Missing required roles: {', '.join(missing_roles)}",
+            )
 
-    # except jwt.ExpiredSignatureError:
-    #     print("The token has expired.")
-    #     return None
-    # except jwt.InvalidTokenError as e:
-    #     print(f"Invalid token: {e}")
-    #     return None
-    # except Exception as e:
-    #     print(f"Token validation error: {e}")
-    #     return None
+    return _verify_roles

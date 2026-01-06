@@ -1,8 +1,8 @@
-import base64
-
 import requests
 from fastapi import APIRouter, Header
 from pydantic import BaseModel
+
+from app.settings import settings
 
 router = APIRouter()
 
@@ -23,18 +23,19 @@ async def login_for_access_token(
     if scheme.lower() != "basic":
         raise ValueError("Not Basic auth")
 
-    decoded = base64.b64decode(encoded).decode("utf-8")
-    client_id, client_secret = decoded.split(":", 1)
+    # decoded = base64.b64decode(encoded).decode("utf-8")
+    # client_id, client_secret = decoded.split(":", 1)
     # print(f"{client_id=}")
     # print(f"{client_secret=}")
 
     response = requests.post(
-        "https://login.microsoftonline.com/2008ffa9-c9b2-4d97-9ad9-4ace25386be7/oauth2/v2.0/token",
-        headers={"Authorization": auth_header},
+        f"https://login.microsoftonline.com/{settings.azure_ad.tenant_id}/oauth2/v2.0/token",
+        headers={
+            "Authorization": auth_header,
+        },
         data={
             "grant_type": "client_credentials",
-            # "scope": f"api://{client_id}/.default",
-            "scope": "api://1623c5cc-6fcf-438e-b683-5c17e8508678/.default",
+            "scope": f"{settings.azure_ad.application_id}/.default",
         },
     )
 
