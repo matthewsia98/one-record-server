@@ -1,8 +1,8 @@
 import time
 from typing import Optional, Set, cast
 
+import aiohttp
 import jwt
-import requests
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.openapi.models import OAuthFlowClientCredentials
@@ -56,24 +56,27 @@ class JWKSProvider:
         self.last_fetch = 0
         self.keys: dict[str, RSAPublicKey] = dict()
 
-    def refresh(self):
-        response = requests.get(self.jwks_url)
-        response.raise_for_status()
+    async def refresh(self):
+        async with aiohttp.ClientSession() as session:
+            async with session.get(self.jwks_url) as response:
+                response.raise_for_status()
+                response_json = await response.json()
 
-        jwks = response.json().get("keys", [])
-        self.keys = {
-            key["kid"]: cast(RSAPublicKey, RSAAlgorithm.from_jwk(key)) for key in jwks
-        }
+                jwks = response_json.get("keys", [])
+                self.keys = {
+                    key["kid"]: cast(RSAPublicKey, RSAAlgorithm.from_jwk(key))
+                    for key in jwks
+                }
 
-        self.last_fetch = time.monotonic()
+                self.last_fetch = time.monotonic()
 
-    def get_key(self, kid: str) -> RSAPublicKey:
+    async def get_key(self, kid: str) -> RSAPublicKey:
         if not self.keys or (time.monotonic() - self.last_fetch) > 3600:
-            self.refresh()
+            await self.refresh()
 
         key = self.keys.get(kid)
         if not key:
-            self.refresh()
+            await self.refresh()
             key = self.keys.get(kid)
 
         if not key:
@@ -104,7 +107,7 @@ async def validate_and_decode_token(
         if not kid:
             raise Exception("JWT kid not found")
 
-        public_key = jwks_provider.get_key(kid)
+        public_key = await jwks_provider.get_key(kid)
 
         decoded_token = jwt.decode(
             access_token,

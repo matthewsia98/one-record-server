@@ -1,4 +1,4 @@
-import requests
+import aiohttp
 from fastapi import APIRouter, Header
 from pydantic import BaseModel
 
@@ -28,17 +28,18 @@ async def login_for_access_token(
     # print(f"{client_id=}")
     # print(f"{client_secret=}")
 
-    response = requests.post(
-        f"https://login.microsoftonline.com/{settings.azure_ad.tenant_id}/oauth2/v2.0/token",
-        headers={
-            "Authorization": auth_header,
-        },
-        data={
-            "grant_type": "client_credentials",
-            "scope": f"{settings.azure_ad.application_id}/.default",
-        },
-    )
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            f"https://login.microsoftonline.com/{settings.azure_ad.tenant_id}/oauth2/v2.0/token",
+            headers={
+                "Authorization": auth_header,
+            },
+            data={
+                "grant_type": "client_credentials",
+                "scope": f"{settings.azure_ad.application_id}/.default",
+            },
+        ) as response:
+            response.raise_for_status()
+            response_json = await response.json()
 
-    response_json = response.json()
-
-    return response_json
+            return response_json
